@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confetti Button App</title>
+  <style>
+    :root {
+      --bg-1: #fff7ed;
+      --bg-2: #e0f2fe;
+      --card-bg: #ffffff;
+      --text: #1f2937;
+      --muted: #4b5563;
+      --button: #7c3aed;
+      --button-hover: #6d28d9;
+      --button-focus: #f59e0b;
+      --shadow: rgba(31, 41, 55, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+      margin: 0;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--text);
+      background: linear-gradient(135deg, var(--bg-1), var(--bg-2));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      overflow-x: hidden;
+    }
+
+    main {
+      width: min(100%, 720px);
+      text-align: center;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 1.5rem;
+      padding: clamp(1.5rem, 5vw, 3rem);
+      box-shadow: 0 1.25rem 3rem var(--shadow);
+      position: relative;
+      z-index: 1;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 7vw, 4rem);
+      margin: 0 0 0.75rem;
+      line-height: 1.05;
+    }
+
+    p {
+      font-size: clamp(1rem, 3vw, 1.25rem);
+      color: var(--muted);
+      margin: 0 auto 1.75rem;
+      max-width: 38rem;
+      line-height: 1.5;
+    }
+
+    button {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      background: var(--button);
+      color: #ffffff;
+      cursor: pointer;
+      font-size: clamp(1rem, 3vw, 1.25rem);
+      font-weight: 700;
+      padding: 1rem 1.5rem;
+      min-width: 11rem;
+      box-shadow: 0 0.75rem 1.5rem rgba(124, 58, 237, 0.25);
+      transition: transform 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+    }
+
+    button:hover {
+      background: var(--button-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 1rem 1.75rem rgba(124, 58, 237, 0.3);
+    }
+
+    button:active {
+      transform: translateY(0);
+      box-shadow: 0 0.5rem 1rem rgba(124, 58, 237, 0.25);
+    }
+
+    button:focus-visible {
+      outline: 4px solid var(--button-focus);
+      outline-offset: 4px;
+    }
+
+    .hint {
+      display: block;
+      margin-top: 1rem;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        scroll-behavior: auto !important;
+      }
+
+      button {
+        transition: none;
+      }
+
+      button:hover {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <main>
+    <section class="card" aria-labelledby="appTitle">
+      <h1 id="appTitle">Celebrate!</h1>
+      <p id="appDescription">Press the button to throw a burst of confetti across the screen.</p>
+      <button id="confettiButton" type="button" aria-describedby="appDescription keyboardHint">
+        Throw Confetti
+      </button>
+      <span id="keyboardHint" class="hint">Keyboard users can tab to the button and press Enter or Space.</span>
+      <div id="statusMessage" class="sr-only" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script>
+    /************************************************************
+     * TEACHER-EDITABLE CONTENT
+     * Update the words, colors, and confetti settings here.
+     ************************************************************/
+    const APP_CONTENT = {
+      pageTitle: "Confetti Button App",
+      heading: "Celebrate!",
+      description: "Press the button to throw a burst of confetti across the screen.",
+      buttonText: "Throw Confetti",
+      keyboardHint: "Keyboard users can tab to the button and press Enter or Space.",
+      statusText: "Confetti launched!",
+      confettiColors: ["#ef4444", "#f59e0b", "#22c55e", "#06b6d4", "#3b82f6", "#8b5cf6", "#ec4899"],
+      confettiAmount: 140,
+      confettiDurationMilliseconds: 2600
+    };
+
+    /************************************************************
+     * APP CODE
+     * You should not need to edit below this line.
+     ************************************************************/
+    const canvas = document.getElementById("confettiCanvas");
+    const ctx = canvas.getContext("2d");
+    const button = document.getElementById("confettiButton");
+    const statusMessage = document.getElementById("statusMessage");
+
+    let confettiPieces = [];
+    let animationFrameId = null;
+    let animationStartTime = null;
+
+    document.title = APP_CONTENT.pageTitle;
+    document.getElementById("appTitle").textContent = APP_CONTENT.heading;
+    document.getElementById("appDescription").textContent = APP_CONTENT.description;
+    button.textContent = APP_CONTENT.buttonText;
+    document.getElementById("keyboardHint").textContent = APP_CONTENT.keyboardHint;
+
+    function resizeCanvas() {
+      const pixelRatio = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(window.innerWidth * pixelRatio);
+      canvas.height = Math.floor(window.innerHeight * pixelRatio);
+      canvas.style.width = `${window.innerWidth}px`;
+      canvas.style.height = `${window.innerHeight}px`;
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    }
+
+    function randomBetween(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function createConfettiPiece(originX, originY) {
+      const angle = randomBetween(-Math.PI, 0);
+      const speed = randomBetween(4, 13);
+
+      return {
+        x: originX,
+        y: originY,
+        width: randomBetween(6, 12),
+        height: randomBetween(8, 18),
+        color: APP_CONTENT.confettiColors[Math.floor(Math.random() * APP_CONTENT.confettiColors.length)],
+        velocityX: Math.cos(angle) * speed,
+        velocityY: Math.sin(angle) * speed,
+        gravity: randomBetween(0.18, 0.35),
+        rotation: randomBetween(0, Math.PI * 2),
+        rotationSpeed: randomBetween(-0.2, 0.2),
+        opacity: 1
+      };
+    }
+
+    function launchConfetti() {
+      const buttonRect = button.getBoundingClientRect();
+      const originX = buttonRect.left + buttonRect.width / 2;
+      const originY = buttonRect.top + buttonRect.height / 2;
+
+      confettiPieces = [];
+
+      for (let i = 0; i < APP_CONTENT.confettiAmount; i += 1) {
+        confettiPieces.push(createConfettiPiece(originX, originY));
+      }
+
+      statusMessage.textContent = APP_CONTENT.statusText;
+      animationStartTime = performance.now();
+
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+      }
+
+      animationFrameId = requestAnimationFrame(animateConfetti);
+    }
+
+    function animateConfetti(timestamp) {
+      const elapsed = timestamp - animationStartTime;
+      const duration = APP_CONTENT.confettiDurationMilliseconds;
+      const fadeStart = duration * 0.55;
+
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+      confettiPieces.forEach((piece) => {
+        piece.x += piece.velocityX;
+        piece.y += piece.velocityY;
+        piece.velocityY += piece.gravity;
+        piece.rotation += piece.rotationSpeed;
+
+        if (elapsed > fadeStart) {
+          piece.opacity = Math.max(0, 1 - (elapsed - fadeStart) / (duration - fadeStart));
+        }
+
+        ctx.save();
+        ctx.globalAlpha = piece.opacity;
+        ctx.translate(piece.x, piece.y);
+        ctx.rotate(piece.rotation);
+        ctx.fillStyle = piece.color;
+        ctx.fillRect(-piece.width / 2, -piece.height / 2, piece.width, piece.height);
+        ctx.restore();
+      });
+
+      confettiPieces = confettiPieces.filter((piece) => {
+        return piece.opacity > 0 && piece.y < window.innerHeight + 80;
+      });
+
+      if (elapsed < duration && confettiPieces.length > 0) {
+        animationFrameId = requestAnimationFrame(animateConfetti);
+      } else {
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+        confettiPieces = [];
+        animationFrameId = null;
+      }
+    }
+
+    button.addEventListener("click", launchConfetti);
+    window.addEventListener("resize", resizeCanvas);
+
+    resizeCanvas();
+  </script>
+</body>
+</html>
